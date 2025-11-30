@@ -46,19 +46,27 @@ class Parser(tokens: List[Token]):
     val params =
       if matchKind(TokenKind.RParen) then Nil
       else
-        val ps = ListBuffer(consume(TokenKind.Identifier, "Expected parameter name").lexeme)
+        val ps = ListBuffer(parseParam())
         while matchKind(TokenKind.Comma) do
-          ps += consume(TokenKind.Identifier, "Expected parameter name").lexeme
+          ps += parseParam()
         consume(TokenKind.RParen, "Expected ')' after parameters")
         ps.toList
+    val returnAnn =
+      if matchKind(TokenKind.Colon) then Some(parseTypeExpr()) else None
     val body = block()
-    FnDef(name, params, body)
+    FnDef(name, params, returnAnn, body)
+
+  private def parseParam(): Param =
+    val name = consume(TokenKind.Identifier, "Expected parameter name").lexeme
+    val ann = if matchKind(TokenKind.Colon) then Some(parseTypeExpr()) else None
+    Param(name, ann)
 
   private def valOrVarStatement(mutable: Boolean): Stmt =
     val name = consume(TokenKind.Identifier, "Expected identifier after binding keyword")
+    val ann = if matchKind(TokenKind.Colon) then Some(parseTypeExpr()) else None
     consume(TokenKind.Assign, "Expected '=' after identifier")
     val expr = expression()
-    ValDecl(name.lexeme, expr, mutable)
+    ValDecl(name.lexeme, expr, mutable, ann)
 
   private def importStatement(): Stmt =
     val module = parseModulePath()
@@ -141,6 +149,38 @@ class Parser(tokens: List[Token]):
       consumeSemicolons()
     consume(TokenKind.RBrace, "Expected '}' to close block")
     statements.toList
+  private def parseTypeExpr(): TypeExpr =
+    if matchIdentifierLexeme("int") then TInt
+    else if matchIdentifierLexeme("string") then TString
+    else if matchIdentifierLexeme("bool") then TBool
+    else if matchIdentifierLexeme("none") || matchKind(TokenKind.None) then TNone
+    else if matchIdentifierLexeme("list") then
+      consume(TokenKind.LBracket, "Expected '[' after list")
+      val inner = parseTypeExpr()
+      consume(TokenKind.RBracket, "Expected ']' after list type")
+      TList(inner)
+    else if matchIdentifierLexeme("dict") || matchKind(TokenKind.Dict) then
+      consume(TokenKind.LBracket, "Expected '[' after dict")
+      val key = parseTypeExpr()
+      consume(TokenKind.Comma, "Expected ',' between dict key and value types")
+      val value = parseTypeExpr()
+      consume(TokenKind.RBracket, "Expected ']' after dict type")
+      TDict(key, value)
+    else if matchIdentifierLexeme("record") || matchKind(TokenKind.Record) then
+      consume(TokenKind.LBrace, "Expected '{' after record")
+      val fields = ListBuffer.empty[(String, TypeExpr)]
+      if !matchKind(TokenKind.RBrace) then
+        fields += recordTypeField()
+        while matchKind(TokenKind.Comma) do fields += recordTypeField()
+        consume(TokenKind.RBrace, "Expected '}' after record type")
+      TRecord(fields.toMap)
+    else
+      throw error(peek(), "Expected type")
+
+  private def recordTypeField(): (String, TypeExpr) =
+    val name = consume(TokenKind.Identifier, "Expected field name").lexeme
+    consume(TokenKind.Colon, "Expected ':' after field name")
+    name -> parseTypeExpr()
 
   private def expression(): Expr = or()
 

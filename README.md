@@ -6,6 +6,7 @@ Scala 3 implementation of a tiny, statically-typed language that transpiles to P
 - Variables: `val name = expr;` for immutable bindings, `var name = expr;` for mutable bindings, `name = expr;` for reassignment of `var`.
 - Control: `if (cond) { ... } else { ... }`, `while (cond) { ... }`, `for (item in expr) { ... }`.
 - Functions: `fn name(a, b) { return a + b; }`; use `return;` or `return expr;`.
+- Types: optional annotations on bindings and params/returns (e.g., `val x: int = 1;`, `fn add(a: int, b: int): int { ... }`).
 - Literals: lists `[1, 2]`, dictionaries `dict { "key": value }`, records `record { field: value }`.
 - Access: `record.field` becomes subscripting in Python; indexing uses `target[expr]`.
 - Typing rules: `+` works on `int+int`, `string+string`, or `list+list`; relational operators expect operands of the same ordered type; `if`/`while` conditions must be boolean; `val` bindings cannot be reassigned.

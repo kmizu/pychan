@@ -89,6 +89,36 @@ class TranspilerSpec extends munit.FunSuite:
       case Right(_)  => fail("Expected type error for sum over non-int list")
   }
 
+  test("type annotations are enforced on bindings and returns") {
+    val badVal =
+      """val x: int = "hi";
+        |""".stripMargin
+    Transpiler.transpile(badVal) match
+      case Left(err) => assert(err.contains("Binding 'x' type mismatch"))
+      case Right(_)  => fail("Expected type error for annotated val")
+
+    val badReturn =
+      """fn foo(): int {
+        |  return "nope";
+        |}
+        |""".stripMargin
+    Transpiler.transpile(badReturn) match
+      case Left(err) => assert(err.contains("Return of 'foo' type mismatch"))
+      case Right(_)  => fail("Expected type error for return annotation")
+
+    val good =
+      """fn inc(a: int): int { return a + 1; }
+        |val y: int = inc(1);
+        |""".stripMargin
+    val expected =
+      """def inc(a):
+        |    return a + 1
+        |y = inc(1)
+        |""".stripMargin.trim
+    val ok = Transpiler.transpile(good).fold(fail(_), identity)
+    assertEquals(ok.trim, expected)
+  }
+
   test("supports functions and range/len builtins") {
     val source =
       """fn add(a, b) {

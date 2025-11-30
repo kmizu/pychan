@@ -43,15 +43,19 @@ class TypeChecker:
 
   def check(stmts: List[Stmt]): Unit =
     // predeclare functions for recursion
-    stmts.collect { case FnDef(name, params, _) =>
-      functions += name -> FunctionType(List.fill(params.size)(AnyType), AnyType)
+    stmts.collect { case FnDef(name, params, returnAnn, _) =>
+      val paramTypes = params.map(_.ann.map(resolveType).getOrElse(AnyType))
+      val ret = returnAnn.map(resolveType).getOrElse(AnyType)
+      functions += name -> FunctionType(paramTypes, ret)
     }
     stmts.foreach(checkStmt)
 
   private def checkStmt(stmt: Stmt): Unit =
     stmt match
-      case ValDecl(name, expr, isMutable) =>
-        val tpe = checkExpr(expr)
+      case ValDecl(name, expr, isMutable, ann) =>
+        val exprType = checkExpr(expr)
+        val tpe = ann.map(resolveType).getOrElse(exprType)
+        ensureAssignable(tpe, exprType, s"Binding '$name'")
         declare(name, tpe, isMutable)
       case Assign(name, expr) =>
         val (expected, mutableBinding) =
@@ -85,14 +89,19 @@ class TypeChecker:
         }
       case ExprStmt(expr) =>
         checkExpr(expr)
-      case FnDef(name, params, body) =>
+      case FnDef(name, params, returnAnn, body) =>
         val fnType = functions.getOrElse(name, FunctionType(List.fill(params.size)(AnyType), AnyType))
         withScope {
-          params.foreach(p => declare(p, AnyType, isMutable = false))
+          params.zip(fnType.params).foreach { case (p, pt) =>
+            val t = p.ann.map(resolveType).getOrElse(pt)
+            declare(p.name, t, isMutable = false)
+          }
           returnStack.push(None)
           body.foreach(checkStmt)
           val inferredReturn = returnStack.pop().getOrElse(NoneType)
-          functions.update(name, fnType.copy(returnType = inferredReturn))
+          val declaredReturn = returnAnn.map(resolveType).getOrElse(inferredReturn)
+          ensureAssignable(declaredReturn, inferredReturn, s"Return of '$name'")
+          functions.update(name, fnType.copy(returnType = declaredReturn))
         }
       case Return(exprOpt) =>
         if returnStack.isEmpty then throw TypeError("return used outside of function")
@@ -315,3 +324,13 @@ class TypeChecker:
     else if a == AnyType then b
     else if b == AnyType then a
     else AnyType
+
+  private def resolveType(texpr: TypeExpr): Type =
+    texpr match
+      case TInt         => IntType
+      case TString      => StringType
+      case TBool        => BoolType
+      case TNone        => NoneType
+      case TList(inner) => ListType(resolveType(inner))
+      case TDict(k, v)  => DictType(resolveType(k), resolveType(v))
+      case TRecord(fs)  => RecordType(fs.map { case (k, v) => k -> resolveType(v) })

@@ -14,12 +14,13 @@ class PythonEmitter:
 
   private def emitStmt(stmt: Stmt, indent: Int, out: StringBuilder): Unit =
     stmt match
-      case ValDecl(name, expr, _) =>
+      case ValDecl(name, expr, _, _) =>
         line(s"$name = ${emitExpr(expr)}", indent, out)
       case Assign(name, expr) =>
         line(s"$name = ${emitExpr(expr)}", indent, out)
-      case FnDef(name, params, body) =>
-        line(s"def $name(${params.mkString(", ")}):", indent, out)
+      case FnDef(name, params, _, body) =>
+        val paramNames = params.map(_.name).mkString(", ")
+        line(s"def $name($paramNames):", indent, out)
         emitBlock(body, indent + 1, out)
       case Return(exprOpt) =>
         exprOpt match
