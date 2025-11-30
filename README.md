@@ -13,6 +13,7 @@ Scala 3 implementation of a tiny, statically-typed language that transpiles to P
 - Built-ins: `len(value)`, `range(int|int,int,int)`, `print(value)`, `int/str/bool`, `list()`, `sum(list[int])`.
 - String interpolation: `"hi ${name}"` becomes Python `f"hi {name}"`.
 - Imports: `import mod;`, `import mod.sub as alias;`, `from pkg.mod import name, other as alias;` map directly to Python imports.
+- Semicolons are optional; newlines or block boundaries are enough to separate statements.
 
 ## Build & Run
 1. Install a JVM (Java 17+) and sbt.
@@ -25,19 +26,19 @@ Scala 3 implementation of a tiny, statically-typed language that transpiles to P
 pychan:
 ```plain
 fn shout(name) {
-  return "Hello, ${name}!";
+  return "Hello, ${name}!"
 }
 
-val person = record { name: "Mori", age: 29 };
-val scores = dict { "math": 80, "eng": 75 };
+val person = record { name: "Mori", age: 29 }
+val scores = dict { "math": 80, "eng": 75 }
 
 if (scores["math"] > 70 and scores["eng"] > 70) {
-  val status = "ok";
+  val status = "ok"
 } else {
-  val status = "needs work";
+  val status = "needs work"
 }
 
-val greeting = shout(person.name);
+val greeting = shout(person.name)
 ```
 
 Emitted Python:

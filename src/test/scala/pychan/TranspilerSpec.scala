@@ -78,6 +78,26 @@ class TranspilerSpec extends munit.FunSuite:
     assertEquals(result.trim, expected)
   }
 
+  test("semicolons are optional") {
+    val source =
+      """val x = 1
+        |val y = x + 2
+        |fn add(a, b) { return a + b }
+        |val z = add(x, y)
+        |""".stripMargin
+
+    val expected =
+      """x = 1
+        |y = x + 2
+        |def add(a, b):
+        |    return a + b
+        |z = add(x, y)
+        |""".stripMargin.trim
+
+    val result = Transpiler.transpile(source).fold(fail(_), identity)
+    assertEquals(result.trim, expected)
+  }
+
   test("sum rejects non-int lists") {
     val source =
       """val xs = ["a"];
