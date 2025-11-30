@@ -1,0 +1,9 @@
+[warn] -- [E029] Pattern Match Exhaustivity Warning: /home/mizushima/repo/pychan/src/main/scala/pychan/TypeChecker.scala:6:21 
+[warn] 6 |  def repr: String = this match
+[warn]   |                     ^^^^
+[warn]   |                  match may not be exhaustive.
+[warn]   |
+[warn]   |                  It would fail on pattern case: pychan.FunctionType(_, _)
+[warn]   |
+[warn]   | longer explanation available when compiling with `-explain`
+[warn] one warning found

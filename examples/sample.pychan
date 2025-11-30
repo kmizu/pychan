@@ -1,0 +1,20 @@
+fn shout(name) {
+  return "Hello, ${name}!";
+}
+
+val person = record { name: "Mori", age: 29 };
+val scores = dict { "math": 80, "eng": 75 };
+var totals = [];
+
+for (item in [1, 2, 3, 4]) {
+  totals = totals + [item * 2];
+}
+
+if (scores["math"] > 70 and scores["eng"] > 70) {
+  val status = "ok";
+} else {
+  val status = "needs work";
+}
+
+val greeting = shout(person.name);
+val count = len(totals);

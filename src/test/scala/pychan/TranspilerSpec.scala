@@ -1,0 +1,150 @@
+package pychan
+
+class TranspilerSpec extends munit.FunSuite:
+
+  test("transpiles sample program to Python") {
+    val source =
+      """val person = record { name: "Mori", age: 29 };
+        |val scores = dict { "math": 80, "eng": 75 };
+        |
+        |if (scores["math"] > 70 and scores["eng"] > 70) {
+        |  val status = "ok";
+        |} else {
+        |  val status = "needs work";
+        |}
+        |
+        |val greeting = "Hello, " + person.name;
+        |""".stripMargin
+
+    val expected =
+      """person = {"name": "Mori", "age": 29}
+        |scores = {"math": 80, "eng": 75}
+        |if (scores["math"] > 70 and scores["eng"] > 70):
+        |    status = "ok"
+        |else:
+        |    status = "needs work"
+        |greeting = "Hello, " + person["name"]
+        |""".stripMargin.trim
+
+    val result = Transpiler.transpile(source).fold(fail(_), identity)
+    assertEquals(result.trim, expected)
+  }
+
+  test("rejects reassignment to immutable val") {
+    val source =
+      """val x = 1;
+        |x = 2;
+        |""".stripMargin
+
+    Transpiler.transpile(source) match
+      case Left(err) => assert(err.contains("immutable val"))
+      case Right(_)  => fail("Expected a type error for immutable assignment")
+  }
+
+  test("rejects mixing incompatible types in addition") {
+    val source =
+      """val n = 1;
+        |val s = "hi";
+        |var out = n + s;
+        |""".stripMargin
+
+    Transpiler.transpile(source) match
+      case Left(err) => assert(err.contains("Operator '+'"))
+      case Right(_)  => fail("Expected a type error for mixed '+'")
+  }
+
+  test("builtins: sum/range/list/dict/int/str/bool") {
+    val source =
+      """val xs = range(3);
+        |val total = sum(xs);
+        |val emptyList = list();
+        |val emptyDict = dict {};
+        |val s = str(1);
+        |val b = bool(1);
+        |val i = int("2");
+        |""".stripMargin
+
+    val expected =
+      """xs = range(3)
+        |total = sum(xs)
+        |emptyList = list()
+        |emptyDict = {}
+        |s = str(1)
+        |b = bool(1)
+        |i = int("2")
+        |""".stripMargin.trim
+
+    val result = Transpiler.transpile(source).fold(fail(_), identity)
+    assertEquals(result.trim, expected)
+  }
+
+  test("sum rejects non-int lists") {
+    val source =
+      """val xs = ["a"];
+        |val total = sum(xs);
+        |""".stripMargin
+
+    Transpiler.transpile(source) match
+      case Left(err) => assert(err.contains("sum expects list[int]"))
+      case Right(_)  => fail("Expected type error for sum over non-int list")
+  }
+
+  test("supports functions and range/len builtins") {
+    val source =
+      """fn add(a, b) {
+        |  return a + b;
+        |}
+        |
+        |val nums = range(3);
+        |var out = [];
+        |for (n in nums) {
+        |  out = out + [add(n, 1)];
+        |}
+        |val count = len(out);
+        |""".stripMargin
+
+    val expected =
+      """def add(a, b):
+        |    return a + b
+        |nums = range(3)
+        |out = []
+        |for n in nums:
+        |    out = out + [add(n, 1)]
+        |count = len(out)
+        |""".stripMargin.trim
+
+    val result = Transpiler.transpile(source).fold(fail(_), identity)
+    assertEquals(result.trim, expected)
+  }
+
+  test("imports and from-imports") {
+    val source =
+      """import math;
+        |import json as js;
+        |from utils.helpers import greet, shout as yell;
+        |""".stripMargin
+
+    val expected =
+      """import math
+        |import json as js
+        |from utils.helpers import greet, shout as yell
+        |""".stripMargin.trim
+
+    val result = Transpiler.transpile(source).fold(fail(_), identity)
+    assertEquals(result.trim, expected)
+  }
+
+  test("renders string interpolation as f-strings") {
+    val source =
+      """val name = "Ann";
+        |val msg = "hi ${name}";
+        |""".stripMargin
+
+    val expected =
+      """name = "Ann"
+        |msg = f"hi {name}"
+        |""".stripMargin.trim
+
+    val result = Transpiler.transpile(source).fold(fail(_), identity)
+    assertEquals(result.trim, expected)
+  }

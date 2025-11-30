@@ -1,0 +1,394 @@
+package pychan
+
+import scala.collection.mutable.ListBuffer
+
+final case class ParseError(message: String) extends RuntimeException(message)
+
+class Parser(tokens: List[Token]):
+  private var current = 0
+
+  def parse(): List[Stmt] =
+    val statements = ListBuffer.empty[Stmt]
+    while !isAtEnd do
+      statements += statement()
+      consumeSemicolons()
+    statements.toList
+
+  def parseExpression(): Expr = expression()
+
+  private def statement(): Stmt =
+    if matchKind(TokenKind.Import) then
+      importStatement()
+    else if matchKind(TokenKind.From) then
+      fromImportStatement()
+    else if matchKind(TokenKind.Fn) then
+      functionDef()
+    else if matchKind(TokenKind.Val) then
+      valOrVarStatement(mutable = false)
+    else if matchKind(TokenKind.Var) then
+      valOrVarStatement(mutable = true)
+    else if matchKind(TokenKind.If) then
+      ifStatement()
+    else if matchKind(TokenKind.While) then
+      whileStatement()
+    else if matchKind(TokenKind.For) then
+      forStatement()
+    else if matchKind(TokenKind.Return) then
+      returnStatement()
+    else if isAssignmentStart then
+      assignmentStatement()
+    else
+      ExprStmt(expression())
+
+  private def functionDef(): Stmt =
+    val name = consume(TokenKind.Identifier, "Expected function name").lexeme
+    consume(TokenKind.LParen, "Expected '(' after function name")
+    val params =
+      if matchKind(TokenKind.RParen) then Nil
+      else
+        val ps = ListBuffer(consume(TokenKind.Identifier, "Expected parameter name").lexeme)
+        while matchKind(TokenKind.Comma) do
+          ps += consume(TokenKind.Identifier, "Expected parameter name").lexeme
+        consume(TokenKind.RParen, "Expected ')' after parameters")
+        ps.toList
+    val body = block()
+    FnDef(name, params, body)
+
+  private def valOrVarStatement(mutable: Boolean): Stmt =
+    val name = consume(TokenKind.Identifier, "Expected identifier after binding keyword")
+    consume(TokenKind.Assign, "Expected '=' after identifier")
+    val expr = expression()
+    ValDecl(name.lexeme, expr, mutable)
+
+  private def importStatement(): Stmt =
+    val module = parseModulePath()
+    val alias =
+      if matchIdentifierLexeme("as") then
+        Some(consume(TokenKind.Identifier, "Expected alias after 'as'").lexeme)
+      else None
+    ImportStmt(module, alias)
+
+  private def fromImportStatement(): Stmt =
+    val module = parseModulePath()
+    consume(TokenKind.Import, "Expected 'import' after module path")
+    val names = ListBuffer.empty[(String, Option[String])]
+    names += parseImportedName()
+    while matchKind(TokenKind.Comma) do names += parseImportedName()
+    FromImportStmt(module, names.toList)
+
+  private def parseImportedName(): (String, Option[String]) =
+    val name = consume(TokenKind.Identifier, "Expected identifier in import list").lexeme
+    val alias =
+      if matchIdentifierLexeme("as") then
+        Some(consume(TokenKind.Identifier, "Expected alias after 'as'").lexeme)
+      else None
+    name -> alias
+
+  private def parseModulePath(): String =
+    val parts = ListBuffer(consume(TokenKind.Identifier, "Expected module name").lexeme)
+    while matchKind(TokenKind.Dot) do
+      parts += consume(TokenKind.Identifier, "Expected module segment after '.'").lexeme
+    parts.mkString(".")
+
+  private def matchIdentifierLexeme(text: String): Boolean =
+    if check(TokenKind.Identifier) && peek().lexeme == text then
+      advance()
+      true
+    else false
+
+  private def assignmentStatement(): Stmt =
+    val name = consume(TokenKind.Identifier, "Expected identifier")
+    consume(TokenKind.Assign, "Expected '=' in assignment")
+    val expr = expression()
+    Assign(name.lexeme, expr)
+
+  private def ifStatement(): Stmt =
+    consume(TokenKind.LParen, "Expected '(' after 'if'")
+    val condition = expression()
+    consume(TokenKind.RParen, "Expected ')' after condition")
+    val thenBranch = block()
+    val elseBranch =
+      if matchKind(TokenKind.Else) then block() else Nil
+    IfStmt(condition, thenBranch, elseBranch)
+
+  private def whileStatement(): Stmt =
+    consume(TokenKind.LParen, "Expected '(' after 'while'")
+    val condition = expression()
+    consume(TokenKind.RParen, "Expected ')' after condition")
+    val body = block()
+    WhileStmt(condition, body)
+
+  private def forStatement(): Stmt =
+    consume(TokenKind.LParen, "Expected '(' after 'for'")
+    val name = consume(TokenKind.Identifier, "Expected loop variable").lexeme
+    consume(TokenKind.In, "Expected 'in' in for loop")
+    val iterable = expression()
+    consume(TokenKind.RParen, "Expected ')' after iterable")
+    val body = block()
+    ForStmt(name, iterable, body)
+
+  private def returnStatement(): Stmt =
+    if matchKind(TokenKind.Semicolon) || check(TokenKind.RBrace) then Return(None)
+    else
+      val expr = expression()
+      Return(Some(expr))
+
+  private def block(): List[Stmt] =
+    consume(TokenKind.LBrace, "Expected '{' to start block")
+    val statements = ListBuffer.empty[Stmt]
+    while !check(TokenKind.RBrace) && !isAtEnd do
+      statements += statement()
+      consumeSemicolons()
+    consume(TokenKind.RBrace, "Expected '}' to close block")
+    statements.toList
+
+  private def expression(): Expr = or()
+
+  private def or(): Expr =
+    var expr = and()
+    while matchKind(TokenKind.Or) do
+      val right = and()
+      expr = Binary(expr, BinaryOp.Or, right)
+    expr
+
+  private def and(): Expr =
+    var expr = equality()
+    while matchKind(TokenKind.And) do
+      val right = equality()
+      expr = Binary(expr, BinaryOp.And, right)
+    expr
+
+  private def equality(): Expr =
+    var expr = comparison()
+    while matchKinds(TokenKind.EqualEqual, TokenKind.BangEqual) do
+      val operator = previous().kind match
+        case TokenKind.EqualEqual => BinaryOp.Eq
+        case TokenKind.BangEqual  => BinaryOp.Neq
+        case other                => throw ParseError(s"Unexpected equality operator $other")
+      val right = comparison()
+      expr = Binary(expr, operator, right)
+    expr
+
+  private def comparison(): Expr =
+    var expr = term()
+    while matchKinds(TokenKind.Less, TokenKind.LessEqual, TokenKind.Greater, TokenKind.GreaterEqual) do
+      val operator = previous().kind match
+        case TokenKind.Less         => BinaryOp.Lt
+        case TokenKind.LessEqual    => BinaryOp.Lte
+        case TokenKind.Greater      => BinaryOp.Gt
+        case TokenKind.GreaterEqual => BinaryOp.Gte
+        case other                  => throw ParseError(s"Unexpected comparison operator $other")
+      val right = term()
+      expr = Binary(expr, operator, right)
+    expr
+
+  private def term(): Expr =
+    var expr = factor()
+    while matchKinds(TokenKind.Plus, TokenKind.Minus) do
+      val op = previous().kind match
+        case TokenKind.Plus  => BinaryOp.Add
+        case TokenKind.Minus => BinaryOp.Sub
+        case _               => throw ParseError("Unexpected term operator")
+      val right = factor()
+      expr = Binary(expr, op, right)
+    expr
+
+  private def factor(): Expr =
+    var expr = unary()
+    while matchKinds(TokenKind.Star, TokenKind.Slash, TokenKind.Percent) do
+      val op = previous().kind match
+        case TokenKind.Star    => BinaryOp.Mul
+        case TokenKind.Slash   => BinaryOp.Div
+        case TokenKind.Percent => BinaryOp.Mod
+        case _                 => throw ParseError("Unexpected factor operator")
+      val right = unary()
+      expr = Binary(expr, op, right)
+    expr
+
+  private def unary(): Expr =
+    if matchKinds(TokenKind.Bang, TokenKind.Not) then
+      Unary(UnaryOp.Not, unary())
+    else if matchKind(TokenKind.Minus) then
+      Unary(UnaryOp.Negate, unary())
+    else
+      call()
+
+  private def call(): Expr =
+    var expr = primary()
+    var looping = true
+    while looping do
+      if matchKind(TokenKind.LParen) then
+        val args = parseArguments()
+        expr = Call(expr, args)
+      else if matchKind(TokenKind.Dot) then
+        val name = consume(TokenKind.Identifier, "Expected field name after '.'").lexeme
+        expr = Field(expr, name)
+      else if matchKind(TokenKind.LBracket) then
+        val idx = expression()
+        consume(TokenKind.RBracket, "Expected ']' after index")
+        expr = Index(expr, idx)
+      else
+        looping = false
+    expr
+
+  private def parseArguments(): List[Expr] =
+    if matchKind(TokenKind.RParen) then
+      Nil
+    else
+      val args = ListBuffer(expression())
+      while matchKind(TokenKind.Comma) do args += expression()
+      consume(TokenKind.RParen, "Expected ')' after arguments")
+      args.toList
+
+  private def primary(): Expr =
+    if matchKind(TokenKind.Number) then
+      IntLit(previous().lexeme.toInt)
+    else if matchKind(TokenKind.String) then
+      strLiteral(previous().lexeme)
+    else if matchKind(TokenKind.True) then
+      BoolLit(true)
+    else if matchKind(TokenKind.False) then
+      BoolLit(false)
+    else if matchKind(TokenKind.None) then
+      NoneLit
+    else if matchKind(TokenKind.Identifier) then
+      Var(previous().lexeme)
+    else if matchKind(TokenKind.LParen) then
+      val expr = expression()
+      consume(TokenKind.RParen, "Expected ')' after expression")
+      expr
+    else if matchKind(TokenKind.LBracket) then
+      listLiteral()
+    else if matchKind(TokenKind.Record) then
+      recordLiteral()
+    else if matchKind(TokenKind.Dict) then
+      dictLiteral()
+    else
+      throw error(peek(), "Expected expression")
+
+  private def strLiteral(raw: String): Expr =
+    if raw.contains("${") then
+      val parts = ListBuffer.empty[Either[String, Expr]]
+      var buffer = new StringBuilder
+      var i = 0
+      while i < raw.length do
+        if raw.startsWith("${", i) then
+          if buffer.nonEmpty then
+            parts += Left(buffer.result())
+            buffer = new StringBuilder
+          i += 2
+          val exprStart = i
+          var braces = 1
+          while i < raw.length && braces > 0 do
+            raw.charAt(i) match
+              case '{' => braces += 1
+              case '}' => braces -= 1
+              case _   => ()
+            if braces > 0 then i += 1
+          val inner = raw.substring(exprStart, i)
+          parts += Right(parseInlineExpr(inner))
+          i += 1
+        else
+          buffer.append(raw.charAt(i))
+          i += 1
+      if buffer.nonEmpty then parts += Left(buffer.result())
+      Interpolated(parts.toList)
+    else StrLit(raw)
+
+  private def parseInlineExpr(src: String): Expr =
+    val tokens = new Lexer(src).tokenize()
+    val parser = new Parser(tokens)
+    parser.parseExpression()
+
+  private def listLiteral(): Expr =
+    if matchKind(TokenKind.RBracket) then
+      ListLit(Nil)
+    else
+      val values = ListBuffer(expression())
+      while matchKind(TokenKind.Comma) do values += expression()
+      consume(TokenKind.RBracket, "Expected ']' after list literal")
+      ListLit(values.toList)
+
+  private def recordLiteral(): Expr =
+    consume(TokenKind.LBrace, "Expected '{' after 'record'")
+    if matchKind(TokenKind.RBrace) then
+      RecordLit(Nil)
+    else
+      val fields = ListBuffer.empty[(String, Expr)]
+      fields += recordPair()
+      while matchKind(TokenKind.Comma) do fields += recordPair()
+      consume(TokenKind.RBrace, "Expected '}' after record literal")
+      RecordLit(fields.toList)
+
+  private def recordPair(): (String, Expr) =
+    if matchKind(TokenKind.Identifier) then
+      val key = previous().lexeme
+      consume(TokenKind.Colon, "Expected ':' after record field name")
+      val value = expression()
+      key -> value
+    else if matchKind(TokenKind.String) then
+      val key = previous().lexeme
+      consume(TokenKind.Colon, "Expected ':' after record field name")
+      val value = expression()
+      key -> value
+    else
+      throw error(peek(), "Expected identifier or string as record field")
+
+  private def dictLiteral(): Expr =
+    consume(TokenKind.LBrace, "Expected '{' after 'dict'")
+    if matchKind(TokenKind.RBrace) then
+      DictLit(Nil)
+    else
+      val pairs = ListBuffer.empty[(Expr, Expr)]
+      pairs += dictPair()
+      while matchKind(TokenKind.Comma) do pairs += dictPair()
+      consume(TokenKind.RBrace, "Expected '}' after dict literal")
+      DictLit(pairs.toList)
+
+  private def dictPair(): (Expr, Expr) =
+    val key = expression()
+    consume(TokenKind.Colon, "Expected ':' after dictionary key")
+    val value = expression()
+    key -> value
+
+  private def isAssignmentStart: Boolean =
+    check(TokenKind.Identifier) && checkNext(TokenKind.Assign)
+
+  private def consume(kind: TokenKind, message: String): Token =
+    if check(kind) then advance() else throw error(peek(), message)
+
+  private def consumeSemicolons(): Unit =
+    while matchKind(TokenKind.Semicolon) do ()
+
+  private def matchKind(kind: TokenKind): Boolean =
+    if check(kind) then
+      advance()
+      true
+    else
+      false
+
+  private def matchKinds(kinds: TokenKind*): Boolean =
+    kinds.exists(matchKind)
+
+  private def check(kind: TokenKind): Boolean =
+    !isAtEnd && peek().kind == kind
+
+  private def checkNext(kind: TokenKind): Boolean =
+    val nextIndex = current + 1
+    nextIndex < tokens.length && tokens(nextIndex).kind == kind
+
+  private def advance(): Token =
+    if !isAtEnd then current += 1
+    previous()
+
+  private def isAtEnd: Boolean = peek().kind == TokenKind.Eof
+
+  private def peek(): Token = tokens(current)
+
+  private def previous(): Token = tokens(current - 1)
+
+  private def error(token: Token, message: String): ParseError =
+    val where =
+      if token.kind == TokenKind.Eof then "end of input"
+      else s"token '${token.lexeme}'"
+    ParseError(s"[${token.pos}] Error at $where: $message")
