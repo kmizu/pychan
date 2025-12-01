@@ -1,0 +1,18 @@
+fn fizzbuzz(n: int) {
+  var out = []
+  for (i in range(n)) {
+    if ((i % 15) == 0) {
+      out = out + ["FizzBuzz"]
+    } else if ((i % 3) == 0) {
+      out = out + ["Fizz"]
+    } else if ((i % 5) == 0) {
+      out = out + ["Buzz"]
+    } else {
+      out = out + [str(i)]
+    }
+  }
+  return out
+}
+
+val fb = fizzbuzz(16)
+print(fb)

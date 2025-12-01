@@ -1,0 +1,16 @@
+fn incAll(xs: list[int]): list[int] {
+  var out = []
+  for (x in xs) {
+    out = out + [x + 1]
+  }
+  return out
+}
+
+fn greet(name: string): string {
+  return "Hello, ${name}!"
+}
+
+val nums = incAll([1, 2, 3])
+val message = greet("Pychan")
+print(nums)
+print(message)

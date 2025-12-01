@@ -1,0 +1,18 @@
+import json
+
+fn summarize(user: record { name: string, age: int, active: bool }) {
+  val label = if (user.active) { "active" } else { "inactive" }
+  return dict { "name": user.name, "age": user.age, "status": label }
+}
+
+val users = [
+  record { name: "Mori", age: 29, active: true },
+  record { name: "Saki", age: 24, active: false }
+]
+
+var summaries = []
+for (u in users) {
+  summaries = summaries + [summarize(u)]
+}
+
+print(json.dumps(summaries))
