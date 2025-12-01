@@ -1,0 +1,3 @@
+val address = record { city: "Tokyo", zip: "100-0001" }
+val user = record { name: "Mori", address: address, tags: ["admin", "editor"] }
+print(user.address.city)

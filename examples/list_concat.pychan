@@ -1,0 +1,4 @@
+val a = [1, 2]
+val b = [3, 4]
+val combined = a + b
+print(combined)

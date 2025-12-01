@@ -1,0 +1,3 @@
+var scores = dict { "math": 80, "eng": 75 }
+scores = dict { "math": scores["math"] + 5, "eng": scores["eng"], "sci": 90 }
+print(scores)

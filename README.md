@@ -57,3 +57,15 @@ greeting = shout(person["name"])
 ```
 
 Use the generated Python with standard tooling (e.g., pipe into `python3` or save to a file). A minimal static checker rejects mismatched operations (e.g., indexing non-collections, mutating `val`s) and checks function bodies/returns. Keep scripts focused on expressions, data shaping, control flow, and lightweight helpers.
+
+## Sample Programs
+- `examples/sample.pychan`: Basic records, loops, and conditionals.
+- `examples/fizzbuzz.pychan`: FizzBuzz over a range with list building.
+- `examples/functions_and_annotations.pychan`: Typed functions, list mapping, and string interpolation.
+- `examples/records_and_imports.pychan`: Records plus `json` import for serialization.
+- `examples/sum_and_print.pychan`: Simple aggregation and printing.
+- `examples/range_filter.pychan`: Filtering numbers with conditionals.
+- `examples/nested_records.pychan`: Nested record construction and access.
+- `examples/boolean_logic.pychan`: Complex boolean conditions and loops.
+- `examples/dict_updates.pychan`: Dictionary construction and updates.
+- `examples/list_concat.pychan`: List concatenation and length usage.
