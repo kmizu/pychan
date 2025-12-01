@@ -1,5 +1,9 @@
 package pychan
 
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.util.concurrent.TimeUnit
+
 class TranspilerSpec extends munit.FunSuite:
 
   test("transpiles sample program to Python") {
@@ -198,3 +202,28 @@ class TranspilerSpec extends munit.FunSuite:
     val result = Transpiler.transpile(source).fold(fail(_), identity)
     assertEquals(result.trim, expected)
   }
+
+  test("transpiled code runs correctly with python") {
+    val source =
+      """val xs = [1, 2, 3]
+        |val total = sum(xs)
+        |print(total)
+        |""".stripMargin
+
+    val python = Transpiler.transpile(source).fold(fail(_), identity)
+    val output = runPython(python)
+    assertEquals(output.trim, "6")
+  }
+
+  private def runPython(code: String): String =
+    val tmp = Files.createTempFile("pychan-run", ".py")
+    Files.writeString(tmp, code, StandardCharsets.UTF_8)
+    val pb = new ProcessBuilder("python3", tmp.toString)
+    pb.redirectErrorStream(true)
+    val proc = pb.start()
+    if !proc.waitFor(10, TimeUnit.SECONDS) then
+      proc.destroyForcibly()
+      fail("python3 execution timed out")
+    val out = new String(proc.getInputStream.readAllBytes(), StandardCharsets.UTF_8)
+    tmp.toFile.delete()
+    out
