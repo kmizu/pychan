@@ -351,7 +351,7 @@ class TypeChecker:
         throw TypeError(s"$context expects ordered types (int or string), found $left")
 
   private def ensureAssignable(expected: Type, actual: Type, context: String): Unit =
-    if expected != actual && expected != AnyType && actual != AnyType then
+    if !isAssignable(expected, actual) then
       throw TypeError(s"$context type mismatch: expected $expected, found $actual")
 
   private def unifyAll(types: List[Type]): Option[Type] =
@@ -376,3 +376,16 @@ class TypeChecker:
       case TRecord(fs)  => RecordType(fs.map { case (k, v) => k -> resolveType(v) })
       case TNamed(name) =>
         dataclasses.getOrElse(name, throw TypeError(s"Unknown type '$name'"))
+
+  private def isAssignable(expected: Type, actual: Type): Boolean =
+    (expected, actual) match
+      case (AnyType, _) | (_, AnyType) => true
+      case (ListType(e1), ListType(e2)) => isAssignable(e1, e2)
+      case (DictType(k1, v1), DictType(k2, v2)) =>
+        isAssignable(k1, k2) && isAssignable(v1, v2)
+      case (RecordType(f1), RecordType(f2)) =>
+        f1.forall { case (k, v) => f2.get(k).exists(isAssignable(v, _)) }
+      case (DataClassType(n1, _, _), DataClassType(n2, _, _)) => n1 == n2
+      case (FunctionType(p1, r1), FunctionType(p2, r2)) =>
+        p1.size == p2.size && p1.zip(p2).forall(isAssignable) && isAssignable(r1, r2)
+      case _ => expected == actual

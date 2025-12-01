@@ -57,6 +57,18 @@ class TranspilerSpec extends munit.FunSuite:
       case Right(_)  => fail("Expected a type error for mixed '+'")
   }
 
+  test("annotated empty list assigns to list[int]") {
+    val source =
+      """var evens: list[int] = []
+        |for (n in range(4)) {
+        |  evens = evens + [n]
+        |}
+        |""".stripMargin
+
+    val result = Transpiler.transpile(source).fold(fail(_), identity)
+    assert(result.contains("evens = evens + [n]"))
+  }
+
   test("builtins: sum/range/list/dict/int/str/bool") {
     val source =
       """val xs = range(3);
