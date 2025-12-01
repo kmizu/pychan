@@ -35,6 +35,9 @@ case class DataClassType(name: String, params: List[Type], fields: Map[String, T
 case object AnyType extends Type
 
 final case class TypeError(message: String) extends RuntimeException(message)
+object TypeError:
+  def at(pos: Option[Position], message: String): TypeError =
+    pos.map(p => TypeError(s"[${p}] $message")).getOrElse(TypeError(message))
 
 class TypeChecker:
   private val scopes: mutable.Stack[mutable.Map[String, (Type, Boolean)]] =
