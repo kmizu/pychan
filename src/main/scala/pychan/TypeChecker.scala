@@ -16,7 +16,7 @@ sealed trait Type:
     case FunctionType(params, ret) =>
       val ps = params.map(_.repr).mkString(", ")
       s"fn($ps): ${ret.repr}"
-    case DataClassType(name, fields) =>
+    case DataClassType(name, _, fields) =>
       val inside = fields.map { case (k, v) => s"$k: ${v.repr}" }.mkString(", ")
       s"dataclass $name{$inside}"
     case AnyType              => "any"
@@ -31,7 +31,7 @@ case class ListType(elem: Type) extends Type
 case class DictType(key: Type, value: Type) extends Type
 case class RecordType(fields: Map[String, Type]) extends Type
 case class FunctionType(params: List[Type], returnType: Type) extends Type
-case class DataClassType(name: String, fields: Map[String, Type]) extends Type
+case class DataClassType(name: String, params: List[Type], fields: Map[String, Type]) extends Type
 case object AnyType extends Type
 
 final case class TypeError(message: String) extends RuntimeException(message)
@@ -48,9 +48,12 @@ class TypeChecker:
 
   def check(stmts: List[Stmt]): Unit =
     // predeclare dataclasses
-    stmts.collect { case DataclassDef(name, fields) =>
-      val fieldTypes = fields.map { case (k, v) => k -> resolveType(v) }.toMap
-      dataclasses += name -> DataClassType(name, fieldTypes)
+    stmts.collect { case DataclassDef(name, params, fields, _) =>
+      val paramTypes = params.map(_.ann.map(resolveType).getOrElse(AnyType))
+      val paramFieldMap = params.map(p => p.name -> p.ann.map(resolveType).getOrElse(AnyType)).toMap
+      val extraFields = fields.map { case (k, v) => k -> resolveType(v) }.toMap
+      val fieldTypes = paramFieldMap ++ extraFields
+      dataclasses += name -> DataClassType(name, paramTypes, fieldTypes)
     }
     // predeclare functions for recursion
     stmts.collect { case FnDef(name, params, returnAnn, _) =>
@@ -113,7 +116,7 @@ class TypeChecker:
           ensureAssignable(declaredReturn, inferredReturn, s"Return of '$name'")
           functions.update(name, fnType.copy(returnType = declaredReturn))
         }
-      case DataclassDef(_, _) =>
+      case DataclassDef(_, _, _, _) =>
         () // already recorded
       case Return(exprOpt) =>
         if returnStack.isEmpty then throw TypeError("return used outside of function")
@@ -134,7 +137,7 @@ class TypeChecker:
       case Var(name) =>
         lookup(name)
           .map(_._1)
-          .orElse(dataclasses.get(name).map(dc => FunctionType(dc.fields.values.toList, dc)))
+          .orElse(dataclasses.get(name).map(dc => FunctionType(dc.params, dc)))
           .orElse(functions.get(name))
           .orElse(builtinAsFunction(name))
           .getOrElse(throw TypeError(s"Unknown variable '$name'"))
@@ -190,7 +193,7 @@ class TypeChecker:
         checkExpr(target) match
           case RecordType(fields) =>
             fields.getOrElse(name, throw TypeError(s"Unknown record field '$name'"))
-          case DataClassType(_, fields) =>
+          case DataClassType(_, _, fields) =>
             fields.getOrElse(name, throw TypeError(s"Unknown dataclass field '$name'"))
           case _ =>
             throw TypeError(s"Cannot access field '$name' on non-record")
@@ -203,7 +206,7 @@ class TypeChecker:
             val idxT = checkExpr(index)
             ensureAssignable(k, idxT, "Dictionary key")
             v
-          case DataClassType(_, fields) =>
+          case DataClassType(_, _, fields) =>
             checkExpr(index) match
               case StringType =>
                 fields.getOrElse(
@@ -224,9 +227,9 @@ class TypeChecker:
             checkBuiltin(name, args)
           case Var(name) if dataclasses.contains(name) =>
             val dc = dataclasses(name)
-            if dc.fields.size != args.size then
-              throw TypeError(s"Dataclass '$name' expects ${dc.fields.size} args, found ${args.size}")
-            dc.fields.values.toList.zip(args).foreach { case (expected, arg) =>
+            if dc.params.size != args.size then
+              throw TypeError(s"Dataclass '$name' expects ${dc.params.size} args, found ${args.size}")
+            dc.params.zip(args).foreach { case (expected, arg) =>
               val actual = checkExpr(arg)
               ensureAssignable(expected, actual, s"dataclass '$name' argument")
             }

@@ -205,7 +205,7 @@ class TranspilerSpec extends munit.FunSuite:
 
   test("transpiled code runs correctly with python") {
     val source =
-      """dataclass Person { name: string, age: int }
+      """dataclass Person(name: string, age: int) { }
         |val xs = [1, 2, 3]
         |val total = sum(xs)
         |val ann = Person("Ann", 20)

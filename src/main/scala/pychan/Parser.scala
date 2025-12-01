@@ -42,7 +42,7 @@ class Parser(tokens: List[Token]):
     else
       ExprStmt(expression())
 
-  private def functionDef(): Stmt =
+  private def functionDef(): FnDef =
     val name = consume(TokenKind.Identifier, "Expected function name").lexeme
     consume(TokenKind.LParen, "Expected '(' after function name")
     val params =
@@ -88,13 +88,26 @@ class Parser(tokens: List[Token]):
 
   private def dataclassStatement(): Stmt =
     val name = consume(TokenKind.Identifier, "Expected dataclass name").lexeme
+    val params =
+      if matchKind(TokenKind.LParen) then
+        if matchKind(TokenKind.RParen) then Nil
+        else
+          val ps = ListBuffer(parseParam())
+          while matchKind(TokenKind.Comma) do ps += parseParam()
+          consume(TokenKind.RParen, "Expected ')' after dataclass parameters")
+          ps.toList
+      else Nil
     consume(TokenKind.LBrace, "Expected '{' after dataclass name")
     val fields = ListBuffer.empty[(String, TypeExpr)]
-    if !matchKind(TokenKind.RBrace) then
-      fields += recordTypeField()
-      while matchKind(TokenKind.Comma) do fields += recordTypeField()
-      consume(TokenKind.RBrace, "Expected '}' after dataclass fields")
-    DataclassDef(name, fields.toList)
+    val methods = ListBuffer.empty[FnDef]
+    while !check(TokenKind.RBrace) && !isAtEnd do
+      if matchKind(TokenKind.Fn) then
+        methods += functionDef()
+      else
+        fields += recordTypeField()
+        if !check(TokenKind.RBrace) then consume(TokenKind.Comma, "Expected ',' between dataclass fields")
+    consume(TokenKind.RBrace, "Expected '}' after dataclass body")
+    DataclassDef(name, params, fields.toList, methods.toList)
 
   private def parseImportedName(): (String, Option[String]) =
     val name = consume(TokenKind.Identifier, "Expected identifier in import list").lexeme

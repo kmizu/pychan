@@ -16,7 +16,7 @@ Scala 3 implementation of a tiny, statically-typed language that transpiles to P
 - String interpolation: `"hi ${name}"` becomes Python `f"hi {name}"`.
 - Imports: `import mod;`, `import mod.sub as alias;`, `from pkg.mod import name, other as alias;` map directly to Python imports.
 - Semicolons are optional; newlines or block boundaries are enough to separate statements.
-- Dataclasses: `dataclass Person { name: string, age: int }` becomes Python `@dataclass class Person` with `__getitem__` for field lookup; construct via `Person("Ann", 20)`.
+- Dataclasses: `dataclass Person(name: string, age: int) { ... }` becomes Python `@dataclass class Person` with `__getitem__` for field lookup; construct via `Person("Ann", 20)`; methods inside `{}` are emitted as class methods.
 
 ## Build & Run
 1. Install a JVM (Java 17+) and sbt.

@@ -1,4 +1,6 @@
-dataclass Person { name: string, age: int }
+dataclass Person(name: string, age: int) {
+  fn label(): string { return "Person" }
+}
 
 val ann = Person("Ann", 20)
 print(ann["name"])
