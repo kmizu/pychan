@@ -1,5 +1,6 @@
 # pychan
-[![CI](https://github.com/mizushima/pychan/actions/workflows/ci.yml/badge.svg)](https://github.com/mizushima/pychan/actions/workflows/ci.yml)
+
+[![Build Status](https://github.com/kmizu/pychan/actions/workflows/ci.yml/badge.svg)](https://github.com/kmizu/pychan/actions/workflows/ci.yml)
 
 Scala 3 implementation of a tiny, statically-typed language that transpiles to Python. Supported types: integers, booleans, strings (with interpolation), lists, dictionaries, and records (field containers without methods). Operators include arithmetic (`+ - * / %`), logical (`and`, `or`, `not`), comparisons, and `+` for concatenation of strings and lists.
 
