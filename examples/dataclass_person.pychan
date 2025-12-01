@@ -1,0 +1,5 @@
+dataclass Person { name: string, age: int }
+
+val ann = Person("Ann", 20)
+print(ann["name"])
+print(ann["age"])

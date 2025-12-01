@@ -4,6 +4,7 @@ import scala.collection.mutable.StringBuilder
 
 class PythonEmitter:
   private val indentSize = 4
+  private var dataclassImported = false
 
   def emit(stmts: List[Stmt]): String =
     val out = StringBuilder()
@@ -33,6 +34,18 @@ class PythonEmitter:
       case FromImportStmt(module, names) =>
         val rendered = names.map { case (n, a) => a.map(al => s"$n as $al").getOrElse(n) }.mkString(", ")
         line(s"from $module import $rendered", indent, out)
+      case DataclassDef(name, fields) =>
+        ensureDataclassImport(out)
+        line("@dataclass", indent, out)
+        line(s"class $name:", indent, out)
+        if fields.isEmpty then
+          line("pass", indent + 1, out)
+        else
+          fields.foreach { case (fname, ftype) =>
+            line(s"$fname: ${emitType(ftype)}", indent + 1, out)
+          }
+          line("def __getitem__(self, key):", indent + 1, out)
+          line("return getattr(self, key)", indent + 2, out)
       case ExprStmt(expr) =>
         line(emitExpr(expr), indent, out)
       case IfStmt(cond, thenBranch, elseBranch) =>
@@ -116,6 +129,22 @@ class PythonEmitter:
       .replace("\n", "\\n")
       .replace("\t", "\\t")
     s""""$escaped""""
+
+  private def emitType(t: TypeExpr): String =
+    t match
+      case TInt          => "int"
+      case TString       => "str"
+      case TBool         => "bool"
+      case TNone         => "None"
+      case TList(inner)  => s"list[${emitType(inner)}]"
+      case TDict(k, v)   => s"dict[${emitType(k)}, ${emitType(v)}]"
+      case TRecord(_)    => "dict"
+      case TNamed(name)  => name
+
+  private def ensureDataclassImport(out: StringBuilder): Unit =
+    if !dataclassImported then
+      out.insert(0, "from dataclasses import dataclass\n")
+      dataclassImported = true
 
   private def line(text: String, indent: Int, out: StringBuilder): Unit =
     out.append(" " * (indentSize * indent))

@@ -21,6 +21,8 @@ class Parser(tokens: List[Token]):
       importStatement()
     else if matchKind(TokenKind.From) then
       fromImportStatement()
+    else if matchKind(TokenKind.Dataclass) then
+      dataclassStatement()
     else if matchKind(TokenKind.Fn) then
       functionDef()
     else if matchKind(TokenKind.Val) then
@@ -83,6 +85,16 @@ class Parser(tokens: List[Token]):
     names += parseImportedName()
     while matchKind(TokenKind.Comma) do names += parseImportedName()
     FromImportStmt(module, names.toList)
+
+  private def dataclassStatement(): Stmt =
+    val name = consume(TokenKind.Identifier, "Expected dataclass name").lexeme
+    consume(TokenKind.LBrace, "Expected '{' after dataclass name")
+    val fields = ListBuffer.empty[(String, TypeExpr)]
+    if !matchKind(TokenKind.RBrace) then
+      fields += recordTypeField()
+      while matchKind(TokenKind.Comma) do fields += recordTypeField()
+      consume(TokenKind.RBrace, "Expected '}' after dataclass fields")
+    DataclassDef(name, fields.toList)
 
   private def parseImportedName(): (String, Option[String]) =
     val name = consume(TokenKind.Identifier, "Expected identifier in import list").lexeme
@@ -174,6 +186,8 @@ class Parser(tokens: List[Token]):
         while matchKind(TokenKind.Comma) do fields += recordTypeField()
         consume(TokenKind.RBrace, "Expected '}' after record type")
       TRecord(fields.toMap)
+    else if matchKind(TokenKind.Identifier) then
+      TNamed(previous().lexeme)
     else
       throw error(peek(), "Expected type")
 

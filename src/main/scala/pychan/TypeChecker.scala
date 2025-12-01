@@ -16,6 +16,9 @@ sealed trait Type:
     case FunctionType(params, ret) =>
       val ps = params.map(_.repr).mkString(", ")
       s"fn($ps): ${ret.repr}"
+    case DataClassType(name, fields) =>
+      val inside = fields.map { case (k, v) => s"$k: ${v.repr}" }.mkString(", ")
+      s"dataclass $name{$inside}"
     case AnyType              => "any"
 
   override def toString: String = repr
@@ -28,6 +31,7 @@ case class ListType(elem: Type) extends Type
 case class DictType(key: Type, value: Type) extends Type
 case class RecordType(fields: Map[String, Type]) extends Type
 case class FunctionType(params: List[Type], returnType: Type) extends Type
+case class DataClassType(name: String, fields: Map[String, Type]) extends Type
 case object AnyType extends Type
 
 final case class TypeError(message: String) extends RuntimeException(message)
@@ -36,12 +40,18 @@ class TypeChecker:
   private val scopes: mutable.Stack[mutable.Map[String, (Type, Boolean)]] =
     mutable.Stack(mutable.Map.empty)
   private val functions: mutable.Map[String, FunctionType] = mutable.Map.empty
+  private val dataclasses: mutable.Map[String, DataClassType] = mutable.Map.empty
   private val returnStack: mutable.Stack[Option[Type]] = mutable.Stack.empty
 
   private val builtinNames: Set[String] =
     Set("len", "print", "range", "int", "str", "bool", "list", "sum")
 
   def check(stmts: List[Stmt]): Unit =
+    // predeclare dataclasses
+    stmts.collect { case DataclassDef(name, fields) =>
+      val fieldTypes = fields.map { case (k, v) => k -> resolveType(v) }.toMap
+      dataclasses += name -> DataClassType(name, fieldTypes)
+    }
     // predeclare functions for recursion
     stmts.collect { case FnDef(name, params, returnAnn, _) =>
       val paramTypes = params.map(_.ann.map(resolveType).getOrElse(AnyType))
@@ -103,6 +113,8 @@ class TypeChecker:
           ensureAssignable(declaredReturn, inferredReturn, s"Return of '$name'")
           functions.update(name, fnType.copy(returnType = declaredReturn))
         }
+      case DataclassDef(_, _) =>
+        () // already recorded
       case Return(exprOpt) =>
         if returnStack.isEmpty then throw TypeError("return used outside of function")
         val retType = exprOpt.map(checkExpr).getOrElse(NoneType)
@@ -122,6 +134,7 @@ class TypeChecker:
       case Var(name) =>
         lookup(name)
           .map(_._1)
+          .orElse(dataclasses.get(name).map(dc => FunctionType(dc.fields.values.toList, dc)))
           .orElse(functions.get(name))
           .orElse(builtinAsFunction(name))
           .getOrElse(throw TypeError(s"Unknown variable '$name'"))
@@ -177,6 +190,8 @@ class TypeChecker:
         checkExpr(target) match
           case RecordType(fields) =>
             fields.getOrElse(name, throw TypeError(s"Unknown record field '$name'"))
+          case DataClassType(_, fields) =>
+            fields.getOrElse(name, throw TypeError(s"Unknown dataclass field '$name'"))
           case _ =>
             throw TypeError(s"Cannot access field '$name' on non-record")
       case Index(target, index) =>
@@ -188,6 +203,16 @@ class TypeChecker:
             val idxT = checkExpr(index)
             ensureAssignable(k, idxT, "Dictionary key")
             v
+          case DataClassType(_, fields) =>
+            checkExpr(index) match
+              case StringType =>
+                fields.getOrElse(
+                  index match
+                    case StrLit(key) => key
+                    case _           => throw TypeError("Indexing dataclass expects string literal key"),
+                  throw TypeError("Unknown dataclass field")
+                )
+              case other => throw TypeError(s"Indexing dataclass expects string key, found $other")
           case AnyType =>
             checkExpr(index)
             AnyType
@@ -197,6 +222,15 @@ class TypeChecker:
         callee match
           case Var(name) if builtinNames.contains(name) =>
             checkBuiltin(name, args)
+          case Var(name) if dataclasses.contains(name) =>
+            val dc = dataclasses(name)
+            if dc.fields.size != args.size then
+              throw TypeError(s"Dataclass '$name' expects ${dc.fields.size} args, found ${args.size}")
+            dc.fields.values.toList.zip(args).foreach { case (expected, arg) =>
+              val actual = checkExpr(arg)
+              ensureAssignable(expected, actual, s"dataclass '$name' argument")
+            }
+            dc
           case _ =>
             val calleeType = callee match
               case Var(name) => functions.get(name).getOrElse(checkExpr(callee))
@@ -334,3 +368,5 @@ class TypeChecker:
       case TList(inner) => ListType(resolveType(inner))
       case TDict(k, v)  => DictType(resolveType(k), resolveType(v))
       case TRecord(fs)  => RecordType(fs.map { case (k, v) => k -> resolveType(v) })
+      case TNamed(name) =>
+        dataclasses.getOrElse(name, throw TypeError(s"Unknown type '$name'"))

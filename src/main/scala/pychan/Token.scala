@@ -14,6 +14,7 @@ enum TokenKind:
   case None
   case Val
   case Var
+  case Dataclass
   case Import
   case From
   case Fn

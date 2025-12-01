@@ -13,6 +13,7 @@ class Lexer(input: String):
   private val keywords: Map[String, TokenKind] = Map(
     "val" -> TokenKind.Val,
     "var" -> TokenKind.Var,
+    "dataclass" -> TokenKind.Dataclass,
     "import" -> TokenKind.Import,
     "from" -> TokenKind.From,
     "fn" -> TokenKind.Fn,

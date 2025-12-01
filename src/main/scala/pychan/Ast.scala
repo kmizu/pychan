@@ -11,6 +11,7 @@ case class FnDef(name: String, params: List[Param], returnAnn: Option[TypeExpr],
 case class Return(expr: Option[Expr]) extends Stmt
 case class ImportStmt(module: String, alias: Option[String]) extends Stmt
 case class FromImportStmt(module: String, names: List[(String, Option[String])]) extends Stmt
+case class DataclassDef(name: String, fields: List[(String, TypeExpr)]) extends Stmt
 
 sealed trait Expr
 case class Var(name: String) extends Expr
@@ -38,6 +39,7 @@ case object TNone extends TypeExpr
 case class TList(inner: TypeExpr) extends TypeExpr
 case class TDict(key: TypeExpr, value: TypeExpr) extends TypeExpr
 case class TRecord(fields: Map[String, TypeExpr]) extends TypeExpr
+case class TNamed(name: String) extends TypeExpr
 
 enum UnaryOp:
   case Negate, Not

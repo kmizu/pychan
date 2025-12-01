@@ -205,14 +205,17 @@ class TranspilerSpec extends munit.FunSuite:
 
   test("transpiled code runs correctly with python") {
     val source =
-      """val xs = [1, 2, 3]
+      """dataclass Person { name: string, age: int }
+        |val xs = [1, 2, 3]
         |val total = sum(xs)
+        |val ann = Person("Ann", 20)
         |print(total)
+        |print(ann["name"])
         |""".stripMargin
 
     val python = Transpiler.transpile(source).fold(fail(_), identity)
     val output = runPython(python)
-    assertEquals(output.trim, "6")
+    assertEquals(output.trim, "6\nAnn")
   }
 
   private def runPython(code: String): String =
