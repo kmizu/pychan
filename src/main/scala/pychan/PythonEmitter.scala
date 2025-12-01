@@ -9,18 +9,22 @@ class PythonEmitter:
   def emit(stmts: List[Stmt]): String =
     val out = StringBuilder()
     stmts.foreach { stmt =>
-      emitStmt(stmt, 0, out)
+      emitStmt(stmt, 0, out, insideClass = false)
     }
     out.result()
 
-  private def emitStmt(stmt: Stmt, indent: Int, out: StringBuilder): Unit =
+  private def emitStmt(stmt: Stmt, indent: Int, out: StringBuilder, insideClass: Boolean): Unit =
     stmt match
       case ValDecl(name, expr, _, _) =>
         line(s"$name = ${emitExpr(expr)}", indent, out)
       case Assign(name, expr) =>
         line(s"$name = ${emitExpr(expr)}", indent, out)
       case FnDef(name, params, _, body) =>
-        val paramNames = params.map(_.name).mkString(", ")
+        val paramNames =
+          val userParams = params.map(_.name).mkString(", ")
+          if insideClass then
+            if userParams.isEmpty then "self" else s"self, $userParams"
+          else userParams
         line(s"def $name($paramNames):", indent, out)
         emitBlock(body, indent + 1, out)
       case Return(exprOpt) =>
@@ -50,7 +54,7 @@ class PythonEmitter:
           line("def __getitem__(self, key):", indent + 1, out)
           line("return getattr(self, key)", indent + 2, out)
           methods.foreach { m =>
-            emitStmt(m, indent + 1, out)
+            emitStmt(m, indent + 1, out, insideClass = true)
           }
       case ExprStmt(expr) =>
         line(emitExpr(expr), indent, out)
@@ -67,11 +71,11 @@ class PythonEmitter:
         line(s"for $name in ${emitExpr(iterable)}:", indent, out)
         emitBlock(body, indent + 1, out)
 
-  private def emitBlock(stmts: List[Stmt], indent: Int, out: StringBuilder): Unit =
+  private def emitBlock(stmts: List[Stmt], indent: Int, out: StringBuilder, insideClass: Boolean = false): Unit =
     if stmts.isEmpty then
       line("pass", indent, out)
     else
-      stmts.foreach(stmt => emitStmt(stmt, indent, out))
+      stmts.foreach(stmt => emitStmt(stmt, indent, out, insideClass))
 
   private def emitExpr(expr: Expr): String =
     expr match

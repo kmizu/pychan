@@ -119,8 +119,22 @@ class TypeChecker:
           ensureAssignable(declaredReturn, inferredReturn, s"Return of '$name'")
           functions.update(name, fnType.copy(returnType = declaredReturn))
         }
-      case DataclassDef(_, _, _, _) =>
-        () // already recorded
+      case DataclassDef(name, params, fields, methods) =>
+        val dcType = dataclasses.getOrElse(name, DataClassType(name, params.map(_ => AnyType), fields.map { case (k, v) => k -> resolveType(v) }.toMap))
+        methods.foreach { m =>
+          withScope {
+            declare("self", dcType, isMutable = false)
+            m.params.foreach { p =>
+              val t = p.ann.map(resolveType).getOrElse(AnyType)
+              declare(p.name, t, isMutable = false)
+            }
+            returnStack.push(None)
+            m.body.foreach(checkStmt)
+            val inferred = returnStack.pop().getOrElse(NoneType)
+            val declared = m.returnAnn.map(resolveType).getOrElse(inferred)
+            ensureAssignable(declared, inferred, s"Return of method '${m.name}'")
+          }
+        }
       case Return(exprOpt) =>
         if returnStack.isEmpty then throw TypeError("return used outside of function")
         val retType = exprOpt.map(checkExpr).getOrElse(NoneType)
